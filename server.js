@@ -7,6 +7,7 @@ const fs = require('fs')
 // Inicializo express
 const app = express();
 app.use(express.json());
+app.use(express.urlencoded({ extended: true })); // para formularios
 
 // Defino el puerto
 const PORT = 3000
@@ -69,6 +70,45 @@ app.post('/login', async (req, res) => {
         return res.status(400).json({ error: 'Usuario no encontrado' })
     }
 
-    // comprobamos la contrasena (ingresada y hasheada)
-    const
+    // comparamos la contrasena (ingresada y hasheada)
+    const isPasswordValid = await bcrypt.compare(password, user.password)
+    if (!isPasswordValid) {
+        return res.status(401).json({ error: 'Contraseña inconrrecta '})
+    }
+
+    // generamos un JWT
+    const token =jwt.sign({ id: user.id, email: user.email }, SECRET_KEY, {
+        expiresIn: '1h',
+    })
+
+    res.json({ message: 'Inicio exitoso.', token })
+})
+
+// Middleware para verificar el token
+function autenticationToken(req, res, next) {
+    const authHeader = req.headers['authorization']
+    const token = authHeader && authHeader.split(' ')[1] // extraemos el token
+
+    // condicional para verificar que el token existe
+    if (!token) {
+        return res.status(401).json({ error: 'Token no proporcionado' })
+    }
+
+    jwt.verify(token, SECRET_KEY, (err, user) => {
+        if (err) {
+            return res.status(403).json({ error: 'Token invalido' })
+        }
+        req.user = user // guardamos los datos del user
+        next()
+    })
+}
+
+// ruta protegida
+app.get('/profile', autenticationToken, (req, res) => {
+    res.json({ message: `Bienvenida ${req.user.email}`, user: req.user })
+})
+
+// iniciamos el servidor
+app.listen(PORT, () => {
+    console.log(`Servidor corriendo en http://localhost:${PORT}`);
 })
